@@ -1,0 +1,20 @@
+# Build output
+out/
+target/
+*.class
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Output PCAPs
+*.pcap
+!test/test_dpi.pcap
