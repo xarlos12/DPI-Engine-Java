@@ -4,36 +4,22 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /**
- * Connection Tracker — maintains flow table for all active connections.
- * 
- * Port of connection_tracker.h/.cpp
- * 
- * Each FP thread has its own ConnectionTracker instance (no sharing needed
- * since connections are consistently hashed to the same FP).
- * 
- * Features:
- * - Track connection state (NEW → ESTABLISHED → CLASSIFIED → CLOSED)
- * - Store classification results (app type, SNI)
- * - Maintain per-flow statistics
- * - Timeout inactive connections
- * - LRU eviction when flow table is full
+ * Connection Tracker — per-FP flow table.
+ *
+ * Phase 0 fix: getOrCreateConnection now uses the canonical (symmetric)
+ * form of the tuple so that both directions of a flow share one Connection.
  */
 public class ConnectionTracker {
 
     private final int fpId;
     private final int maxConnections;
-
-    // Flow table: FiveTuple → Connection
     private final Map<FiveTuple, Connection> connections = new HashMap<>();
 
-    // Statistics
-    private long totalSeen = 0;
+    private long totalSeen       = 0;
     private long classifiedCount = 0;
-    private long blockedCount = 0;
+    private long blockedCount    = 0;
 
-    public ConnectionTracker(int fpId) {
-        this(fpId, 100000);
-    }
+    public ConnectionTracker(int fpId) { this(fpId, 100000); }
 
     public ConnectionTracker(int fpId, int maxConnections) {
         this.fpId = fpId;
@@ -41,48 +27,44 @@ public class ConnectionTracker {
     }
 
     /**
-     * Get or create connection entry.
+     * Phase 0 fix: always look up / insert using the canonical tuple so both
+     * directions resolve to the same Connection.  Returns the connection and
+     * stores whether this packet is in the forward direction via
+     * {@code conn.lastPacketForward}.
      */
     public Connection getOrCreateConnection(FiveTuple tuple) {
-        Connection conn = connections.get(tuple);
-        if (conn != null)
-            return conn;
+        FiveTuple key = tuple.canonical();
 
-        // Check if we need to evict
+        Connection conn = connections.get(key);
+        if (conn != null) {
+            conn.lastPacketForward = key.isForward;
+            return conn;
+        }
+
         if (connections.size() >= maxConnections) {
             evictOldest();
         }
 
-        conn = new Connection(tuple);
-        connections.put(tuple, conn);
+        conn = new Connection(key);
+        conn.lastPacketForward = key.isForward;
+        connections.put(key, conn);
         totalSeen++;
         return conn;
     }
 
-    /**
-     * Get existing connection (checks reverse tuple too for bidirectional
-     * matching).
-     */
+    /** Get existing connection (checks canonical form). */
     public Connection getConnection(FiveTuple tuple) {
-        Connection conn = connections.get(tuple);
-        if (conn != null)
-            return conn;
-
-        // Try reverse tuple
-        conn = connections.get(tuple.reverse());
-        return conn; // may be null
+        return connections.get(tuple.canonical());
     }
 
     /**
      * Update connection with new packet.
+     * Uses conn.lastPacketForward set during getOrCreateConnection.
      */
-    public void updateConnection(Connection conn, long packetSize, boolean isOutbound) {
-        if (conn == null)
-            return;
-
+    public void updateConnection(Connection conn, long packetSize, boolean ignored) {
+        if (conn == null) return;
         conn.lastSeenMs = System.currentTimeMillis();
-
-        if (isOutbound) {
+        if (conn.lastPacketForward) {
             conn.packetsOut++;
             conn.bytesOut += packetSize;
         } else {
@@ -91,13 +73,8 @@ public class ConnectionTracker {
         }
     }
 
-    /**
-     * Mark connection as classified.
-     */
     public void classifyConnection(Connection conn, AppType app, String sni) {
-        if (conn == null)
-            return;
-
+        if (conn == null) return;
         if (conn.state != Connection.State.CLASSIFIED) {
             conn.appType = app;
             conn.sni = (sni != null) ? sni : "";
@@ -106,46 +83,27 @@ public class ConnectionTracker {
         }
     }
 
-    /**
-     * Mark connection as blocked.
-     */
     public void blockConnection(Connection conn) {
-        if (conn == null)
-            return;
-
-        conn.state = Connection.State.BLOCKED;
+        if (conn == null) return;
+        conn.state  = Connection.State.BLOCKED;
         conn.action = Connection.Action.DROP;
         blockedCount++;
     }
 
-    /**
-     * Mark connection as closed.
-     */
     public void closeConnection(FiveTuple tuple) {
-        Connection conn = connections.get(tuple);
-        if (conn != null) {
-            conn.state = Connection.State.CLOSED;
-        }
+        Connection conn = connections.get(tuple.canonical());
+        if (conn != null) conn.state = Connection.State.CLOSED;
     }
 
-    /**
-     * Remove timed-out and closed connections.
-     * 
-     * @param timeoutSec timeout in seconds
-     * @return number of connections removed
-     */
     public int cleanupStale(int timeoutSec) {
         long now = System.currentTimeMillis();
         long timeoutMs = timeoutSec * 1000L;
         int removed = 0;
-
         Iterator<Map.Entry<FiveTuple, Connection>> it = connections.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<FiveTuple, Connection> entry = it.next();
             Connection conn = entry.getValue();
-            long ageMs = now - conn.lastSeenMs;
-
-            if (ageMs > timeoutMs || conn.state == Connection.State.CLOSED) {
+            if (now - conn.lastSeenMs > timeoutMs || conn.state == Connection.State.CLOSED) {
                 it.remove();
                 removed++;
             }
@@ -153,34 +111,11 @@ public class ConnectionTracker {
         return removed;
     }
 
-    /** Get all connections (copy). */
-    public List<Connection> getAllConnections() {
-        return new ArrayList<>(connections.values());
-    }
-
-    /** Get active connection count. */
-    public int getActiveCount() {
-        return connections.size();
-    }
-
-    /** Iterate over all connections. */
-    public void forEach(Consumer<Connection> callback) {
-        for (Connection conn : connections.values()) {
-            callback.accept(conn);
-        }
-    }
-
-    /** Clear all connections. */
-    public void clear() {
-        connections.clear();
-    }
-
-    /** Get FP ID. */
-    public int getFpId() {
-        return fpId;
-    }
-
-    // --- Statistics ---
+    public List<Connection> getAllConnections() { return new ArrayList<>(connections.values()); }
+    public int getActiveCount()                 { return connections.size(); }
+    public void forEach(Consumer<Connection> cb) { connections.values().forEach(cb); }
+    public void clear()                         { connections.clear(); }
+    public int getFpId()                        { return fpId; }
 
     public static class TrackerStats {
         public long activeConnections;
@@ -190,33 +125,24 @@ public class ConnectionTracker {
     }
 
     public TrackerStats getStats() {
-        TrackerStats stats = new TrackerStats();
-        stats.activeConnections = connections.size();
-        stats.totalConnectionsSeen = totalSeen;
-        stats.classifiedConnections = classifiedCount;
-        stats.blockedConnections = blockedCount;
-        return stats;
+        TrackerStats s = new TrackerStats();
+        s.activeConnections      = connections.size();
+        s.totalConnectionsSeen   = totalSeen;
+        s.classifiedConnections  = classifiedCount;
+        s.blockedConnections     = blockedCount;
+        return s;
     }
 
-    // --- Private helpers ---
-
-    /** Evict the oldest connection (LRU) when flow table is full. */
     private void evictOldest() {
-        if (connections.isEmpty())
-            return;
-
+        if (connections.isEmpty()) return;
         FiveTuple oldestKey = null;
         long oldestTime = Long.MAX_VALUE;
-
-        for (Map.Entry<FiveTuple, Connection> entry : connections.entrySet()) {
-            if (entry.getValue().lastSeenMs < oldestTime) {
-                oldestTime = entry.getValue().lastSeenMs;
-                oldestKey = entry.getKey();
+        for (Map.Entry<FiveTuple, Connection> e : connections.entrySet()) {
+            if (e.getValue().lastSeenMs < oldestTime) {
+                oldestTime = e.getValue().lastSeenMs;
+                oldestKey  = e.getKey();
             }
         }
-
-        if (oldestKey != null) {
-            connections.remove(oldestKey);
-        }
+        if (oldestKey != null) connections.remove(oldestKey);
     }
 }

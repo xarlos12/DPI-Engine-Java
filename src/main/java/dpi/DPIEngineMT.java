@@ -285,8 +285,13 @@ public class DPIEngineMT {
 
         // Open input PCAP
         PcapReader reader = new PcapReader();
-        if (!reader.open(inputFile))
+        try {
+            if (!reader.open(inputFile))
+                return;
+        } catch (IOException e) {
+            System.err.println("Cannot open input file: " + e.getMessage());
             return;
+        }
 
         // Open output PCAP
         DataOutputStream output;

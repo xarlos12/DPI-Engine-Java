@@ -1,205 +1,127 @@
-# DPI Engine — Deep Packet Inspection System
+# DPI Analyzer & Policy Simulator
 
-A high-performance, multi-threaded **Deep Packet Inspection (DPI)** engine written in Java. Reads network traffic from PCAP files, classifies applications using TLS SNI extraction, HTTP Host parsing, and DNS query analysis, and supports real-time traffic filtering with configurable blocking rules.
+> **Live Demo:** _[Demo URL placeholder — deploy with Docker on any container host]_
+>
+> **Screenshot:** _[Screenshot placeholder — upload a `.pcap` or pick a bundled sample, apply blocking presets, inspect app breakdown, flows table, and replay timeline]_
 
-## Features
+An offline **Deep Packet Inspection (DPI) Analyzer and Policy Simulator** built with Java 17, Javalin 6, and React 18. Upload a `.pcap` capture (or choose a bundled synthetic sample), configure blocking rules by application, domain, port, or IP, inspect what **would** be blocked, replay classification events over time, and download a filtered `.pcap` file that opens in Wireshark.
 
-- **Protocol Parsing** — Ethernet, IPv4, IPv6, TCP, UDP header dissection
-- **Application Classification** — Identifies 18+ applications (Google, YouTube, Netflix, Facebook, Instagram, Twitter/X, Amazon, Microsoft, Apple, WhatsApp, Telegram, TikTok, Spotify, Zoom, Discord, GitHub, Cloudflare, etc.)
-- **Deep Packet Inspection** — TLS Client Hello SNI extraction, HTTP Host header parsing, DNS query domain extraction, QUIC Initial packet SNI extraction
-- **Traffic Filtering** — Block by IP address, application type, domain (with wildcard support), destination port, or combination
-- **IPv6 Support** — Full IPv6 header parsing with extension header skipping
-- **QUIC Detection** — Identifies QUIC Initial packets on UDP/443 and extracts embedded TLS Client Hello SNI
-- **Multi-Threaded Architecture** — Lock-free pipeline with configurable Load Balancers and Fast Path processors
-- **Consistent Flow Hashing** — Same five-tuple always routes to the same processor for correct per-flow state tracking
-- **Connection Tracking** — Per-flow state machine (NEW → ESTABLISHED → CLASSIFIED → BLOCKED → CLOSED) with LRU eviction
-- **PCAP I/O** — Reads and writes standard Wireshark-compatible PCAP files
-- **Thread-Safe Rule Management** — ReadWriteLock-based concurrent access for dynamic rule updates
+> **Important:** A web application cannot block live network traffic. This tool is strictly an **offline analyzer and policy simulator** for captured PCAP files. It is stateless and does not store uploads.
 
 ## Architecture
 
 ```
-                        ┌─────────────┐
-                        │ PCAP Reader │
-                        └──────┬──────┘
-                               │
-                    ┌──────────┴──────────┐
-                    ▼                     ▼
-              ┌──────────┐         ┌──────────┐
-              │   LB 0   │         │   LB 1   │         Load Balancers
-              └────┬─────┘         └─────┬────┘         (hash-based dispatch)
-                   │                     │
-              ┌────┴────┐          ┌─────┴───┐
-              ▼         ▼          ▼         ▼
-          ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐
-          │ FP 0 │  │ FP 1 │  │ FP 2 │  │ FP 3 │       Fast Path Processors
-          └──┬───┘  └──┬───┘  └──┬───┘  └──┬───┘       (DPI + rules + tracking)
-             │         │         │         │
-             └─────────┴─────────┴─────────┘
-                               │
-                        ┌──────▼──────┐
-                        │ PCAP Writer │
-                        └─────────────┘
+                     ┌─────────────┐
+                     │ PCAP Reader │
+                     └──────┬──────┘
+                            │
+                ┌───────────┴───────────┐
+                ▼                       ▼
+          ┌──────────┐            ┌──────────┐
+          │   LB 0   │    ...     │   LB N   │   Load Balancers (hash-based dispatch)
+          └────┬─────┘            └────┬─────┘
+               │                       │
+          ┌────┴────┐             ┌────┴────┐
+          ▼         ▼             ▼         ▼
+      ┌──────┐  ┌──────┐      ┌──────┐  ┌──────┐
+      │ FP 0 │  │ FP 1 │      │ FP 2 │  │ FP 3 │  Fast Path Processors
+      └──┬───┘  └──┬───┘      └──┬───┘  └──┬───┘  (DPI + rules + connection tracking)
+         │         │             │         │
+         └─────────┴─────────────┴─────────┘
+                            │
+                     ┌──────▼──────┐
+                     │ PCAP Writer │  (filtered .pcap + AnalysisResult JSON)
+                     └─────────────┘
 ```
 
-Each **Fast Path Processor** independently performs:
-1. Connection tracking (per-flow state machine)
-2. Protocol-level DPI (SNI, HTTP Host, DNS)
-3. Application classification
-4. Rule matching and packet filtering
+- **Backend:** Java 17, Maven, Javalin 6, Jackson, packaged as a single fat JAR (`target/dpi-engine-2.0.0.jar`).
+- **Frontend:** React 18, Vite, Recharts, built to static files in `src/main/resources/public` and served from the same origin with SPA fallback.
+- **CLI:** Both `dpi.ModularDPIEngine` and `dpi.DPIEngine` remain available for command-line PCAP filtering.
 
-## Quick Start
+## Local Run
 
-### Build with Maven (recommended)
+### 1. Run with Docker (recommended)
 
 ```bash
-# Compile and run tests
+docker build -t dpi-analyzer .
+docker run -p 8080:8080 dpi-analyzer
+```
+
+Open `http://localhost:8080`.
+
+### 2. Run in Development (Backend + Frontend)
+
+Backend:
+```bash
+mvn test
+mvn package
+java -jar target/dpi-engine-2.0.0.jar
+```
+
+Frontend (with `/api` proxied to `http://localhost:8080`):
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### 3. Run the CLI
+
+Compile and run tests with Maven:
+```bash
 mvn clean test
-
-# Build JAR
-mvn clean package
-
-# Run from JAR
-java -jar target/dpi-engine-1.0.0.jar input.pcap output.pcap
+mvn package
 ```
 
-### Build with javac (no Maven required)
-
+Or compile the core engine directly with `javac`:
 ```bash
-# Compile all source files
-javac -d out src/dpi/*.java
-```
-
-### Run
-
-```bash
-# Full modular DPI engine with blocking
+javac -d out src/main/java/dpi/*.java
 java -cp out dpi.ModularDPIEngine input.pcap output.pcap --block-app YouTube --lbs 2 --fps 2
-
-# Single-threaded DPI engine
-java -cp out dpi.DPIEngine input.pcap output.pcap --block YouTube
-
-# Multi-threaded monolithic engine
-java -cp out dpi.DPIEngineMT input.pcap output.pcap --block YouTube
-
-# Simple SNI extraction viewer
-java -cp out dpi.MainSimple input.pcap
-
-# Basic packet header dump
-java -cp out dpi.PacketDumper input.pcap
 ```
 
-### Command-Line Options (ModularDPIEngine)
-
-| Option | Description |
-|--------|-------------|
-| `--block-ip <ip>` | Block traffic from a source IP |
-| `--block-app <app>` | Block an application (YouTube, Netflix, etc.) |
-| `--block-domain <domain>` | Block a domain pattern (supports `*.example.com` wildcards) |
-| `--block-port <port>` | Block traffic to a specific destination port |
-| `--rules <file>` | Load blocking rules from a file |
-| `--lbs <n>` | Number of Load Balancer threads (default: 1) |
-| `--fps <n>` | Number of Fast Path processors per LB (default: 2) |
-
-### Example Output
-
-```
-╔══════════════════════════════════════════════════════════════╗
-║                    DPI ENGINE v1.0                            ║
-║               Deep Packet Inspection System                   ║
-╠══════════════════════════════════════════════════════════════╣
-║ Configuration:                                                ║
-║   Load Balancers:      2                                       ║
-║   FPs per LB:          2                                       ║
-║   Total FP threads:    4                                       ║
-╚══════════════════════════════════════════════════════════════╝
-
-╔══════════════════════════════════════════════════════════════╗
-║                 APPLICATION CLASSIFICATION REPORT             ║
-╠══════════════════════════════════════════════════════════════╣
-║ Google                1   2.3%                        ║
-║ YouTube               1   2.3%                        ║
-║ Facebook              1   2.3%                        ║
-║ Netflix               1   2.3%                        ║
-║ Instagram             1   2.3%                        ║
-║ Twitter/X             1   2.3%                        ║
-║ Discord               1   2.3%                        ║
-║ Spotify               1   2.3%                        ║
-║ ...                                                   ║
-╚══════════════════════════════════════════════════════════════╝
+Generate bundled sample captures:
+```bash
+java -cp target/classes dpi.tools.SampleGenerator src/main/resources/samples
 ```
 
-## Project Structure
+## API Reference
 
-```
-DPI_Engine_Java/
-├── pom.xml                       # Maven build configuration
-├── src/dpi/
-│   ├── AppType.java              # Application type enum with SNI→app mapping
-│   ├── FiveTuple.java            # Five-tuple identifier (IPv4 + IPv6)
-│   ├── Connection.java           # Flow state machine
-│   ├── PacketJob.java            # Inter-thread packet data
-│   ├── PcapReader.java           # PCAP file reader/writer
-│   ├── PacketParser.java         # Ethernet/IPv4/IPv6/TCP/UDP parser
-│   ├── SNIExtractor.java         # TLS SNI, HTTP Host, DNS, QUIC extraction
-│   ├── DPILogger.java            # Centralized logging utility
-│   ├── Platform.java             # Byte-order utilities
-│   ├── ThreadSafeQueue.java      # Bounded blocking queue with shutdown
-│   ├── ConnectionTracker.java    # Per-FP flow table with LRU eviction
-│   ├── RuleManager.java          # Thread-safe blocking rules (IP/app/domain/port)
-│   ├── FastPathProcessor.java    # DPI worker thread (TLS + HTTP + DNS + QUIC)
-│   ├── LoadBalancerProcessor.java# Hash-based packet distribution
-│   ├── FPManager.java            # Fast Path thread manager
-│   ├── LBManager.java            # Load Balancer thread manager
-│   ├── GlobalConnectionTable.java# Cross-FP statistics aggregation
-│   ├── ModularDPIEngine.java     # Main orchestrator with CLI
-│   ├── DPIEngine.java            # Single-threaded engine
-│   ├── DPIEngineMT.java          # Multi-threaded monolithic engine
-│   ├── BlockingRules.java        # Simple blocking rules
-│   ├── PacketDumper.java         # Basic packet viewer
-│   └── MainSimple.java           # Simple SNI extraction tool
-├── src/test/java/dpi/
-│   ├── AppTypeTest.java          # SNI→app mapping tests
-│   ├── FiveTupleTest.java        # IP parsing, equals/hashCode, IPv6
-│   ├── SNIExtractorTest.java     # TLS/HTTP/DNS/QUIC extraction tests
-│   ├── RuleManagerTest.java      # Rule matching, wildcards, persistence
-│   ├── PacketParserTest.java     # Packet parsing, malformed data, IPv6
-│   ├── ConnectionTrackerTest.java# State machine, cleanup, bidirectional
-│   └── ThreadSafeQueueTest.java  # Concurrency, FIFO, shutdown
-├── test/
-│   └── test_dpi.pcap             # Sample PCAP with 77 packets
-├── build.sh                      # Build script
-└── README.md
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Health check (`{"status":"ok","version":"2.0.0"}`) |
+| `GET` | `/api/apps` | List of blockable applications from `AppType` |
+| `GET` | `/api/presets` | Server-defined policy presets (`school`, `office`, `strict`) |
+| `GET` | `/api/samples` | List of bundled synthetic sample captures |
+| `POST` | `/api/analyze` | Multipart form: `file` (`.pcap`) or `sampleId`, plus `rules` JSON `{blockApps, blockDomains, blockPorts, blockIps}`. Returns `AnalysisResult` JSON (`flows` capped at 2000, `events` capped at 5000). |
+| `GET` | `/api/download/{id}` | Download the filtered `.pcap` from a recent analysis (in-memory only, 10-minute TTL, max 50 entries) |
 
-## Technical Details
+Error responses return clean JSON (`{"error": "..."}`) with HTTP status `413` (payload too large), `415` (unsupported file extension), `422` (invalid/malformed PCAP or limit exceeded), `429` (rate limit or concurrency limit), or `504` (job timeout).
 
-### Supported Protocols
-- **Layer 2**: Ethernet (EtherType detection)
-- **Layer 3**: IPv4 (header parsing, TTL, protocol extraction), IPv6 (40-byte header, extension header skipping)
-- **Layer 4**: TCP (flags, seq/ack numbers, data offset), UDP
-- **Layer 7**: TLS 1.0–1.3 (Client Hello SNI), HTTP/1.x (Host header), DNS (query domain), QUIC (Initial packet SNI)
+## Environment Variables
 
-### Thread Safety
-- `ThreadSafeQueue` — Bounded blocking queue using `synchronized`/`wait`/`notifyAll`
-- `RuleManager` — `ReadWriteLock` for concurrent reads, exclusive writes
-- `ConnectionTracker` — Per-FP isolation (no cross-thread access needed)
-- Atomic counters for statistics aggregation
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP server port |
+| `MAX_UPLOAD_MB` | `10` | Maximum `.pcap` upload size in MB |
+| `MAX_PACKETS` | `100000` | Maximum packets processed per capture |
+| `JOB_TIMEOUT_SEC` | `20` | Per-analysis execution timeout in seconds |
+| `MAX_CONCURRENT` | `2` | Maximum concurrent analyses (excess returns `429`) |
+| `RATE_LIMIT_RPM` | `20` | Requests per minute per client IP (token bucket) |
+| `DOWNLOAD_MAX` | `50` | Maximum in-memory filtered PCAPs cached for download |
+| `CORS_ORIGIN` | `""` | Optional `Access-Control-Allow-Origin` header (default same-origin) |
 
-### Flow State Machine
-```
-NEW → ESTABLISHED → CLASSIFIED → CLOSED
-                  ↘ BLOCKED ↗
-```
+## Known Limitations
 
-### Requirements
-- Java 11 or higher
-- Maven 3.6+ (for build and tests; optional — can compile with javac alone)
-- JUnit 5 (managed by Maven for tests)
+- **Offline simulation only:** Does not capture or block live network traffic.
+- **Classification timing:** Application identification happens when the TLS `ClientHello`, HTTP `Host`, or DNS query packet is seen; earlier packets in that flow (e.g., TCP handshake) are forwarded.
+- **No TCP reassembly:** Inspection operates on individual packet payloads; TLS `ClientHello` records split across TCP segments are not reassembled.
+- **Best-effort QUIC SNI:** Real QUIC Initial packets are encrypted; SNI extraction only works on unencrypted/synthetic payloads.
+- **IPv4 pipeline:** The multi-threaded analysis pipeline processes IPv4 TCP/UDP flows only.
+- **Classic PCAP only:** `pcapng` and malformed captures are rejected with a `422` error.
 
-### Logging
-The engine uses `java.util.logging` through `DPILogger` for structured, configurable log output. Log level can be changed by calling `DPILogger.setLevel()`.
+## How I Would Scale It
 
-## License
-
-This project is released for educational and portfolio purposes.
+1. **Horizontal worker tier:** Move PCAP parsing and DPI workers behind a job queue (e.g., Redis/SQS) so heavy captures run on stateless worker pods while the web tier stays responsive.
+2. **Streaming I/O:** Stream uploaded PCAPs directly through `PcapReader` into a chunked object-store or disk-backed filtered PCAP instead of buffering the full capture and output in JVM heap.
+3. **Shared artifact store:** Store filtered PCAP downloads in short-lived object storage (S3/GCS with lifecycle expiry) or Redis instead of per-instance memory so multiple replicas can serve `/api/download/{id}`.
+4. **Native packet capture / eBPF:** For actual inline enforcement outside a web app, move the fast-path classifier into an eBPF/XDP or DPDK C/Rust daemon rather than JVM heap processing.

@@ -1,0 +1,9 @@
+.git
+.gitignore
+target/
+out/
+*.class
+output.pcap
+frontend/node_modules/
+frontend/dist/
+**/.DS_Store

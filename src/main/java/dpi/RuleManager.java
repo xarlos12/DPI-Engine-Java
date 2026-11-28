@@ -45,7 +45,6 @@ public class RuleManager {
         } finally {
             ipLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Blocked IP: " + ip);
     }
 
     public void unblockIP(String ip) {
@@ -55,7 +54,6 @@ public class RuleManager {
         } finally {
             ipLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Unblocked IP: " + ip);
     }
 
     public boolean isIPBlocked(String ip) {
@@ -85,7 +83,6 @@ public class RuleManager {
         } finally {
             appLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Blocked app: " + app);
     }
 
     public void unblockApp(AppType app) {
@@ -95,7 +92,6 @@ public class RuleManager {
         } finally {
             appLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Unblocked app: " + app);
     }
 
     public boolean isAppBlocked(AppType app) {
@@ -129,7 +125,6 @@ public class RuleManager {
         } finally {
             domainLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Blocked domain: " + domain);
     }
 
     public void unblockDomain(String domain) {
@@ -143,7 +138,6 @@ public class RuleManager {
         } finally {
             domainLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Unblocked domain: " + domain);
     }
 
     /**
@@ -189,7 +183,6 @@ public class RuleManager {
         } finally {
             portLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] Blocked port: " + port);
     }
 
     public void unblockPort(int port) {
@@ -289,10 +282,8 @@ public class RuleManager {
                 portLock.readLock().unlock();
             }
 
-            System.out.println("[RuleManager] Rules saved to: " + filename);
             return true;
         } catch (IOException e) {
-            System.err.println("[RuleManager] Error saving rules: " + e.getMessage());
             return false;
         }
     }
@@ -335,10 +326,8 @@ public class RuleManager {
                 }
             }
 
-            System.out.println("[RuleManager] Rules loaded from: " + filename);
             return true;
         } catch (IOException e) {
-            System.err.println("[RuleManager] Error loading rules: " + e.getMessage());
             return false;
         }
     }
@@ -370,7 +359,6 @@ public class RuleManager {
         } finally {
             portLock.writeLock().unlock();
         }
-        System.out.println("[RuleManager] All rules cleared");
     }
 
     // ========== Statistics ==========

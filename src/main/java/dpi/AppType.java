@@ -165,7 +165,7 @@ public enum AppType {
             return CLOUDFLARE;
         }
 
-        // If SNI is present but not recognized, still mark as HTTPS
-        return HTTPS;
+        // Unrecognized SNI
+        return UNKNOWN;
     }
 }

@@ -68,7 +68,12 @@ public class DPIEngine {
 
         // Open input PCAP
         PcapReader reader = new PcapReader();
-        if (!reader.open(inputFile)) {
+        try {
+            if (!reader.open(inputFile)) {
+                return;
+            }
+        } catch (IOException e) {
+            System.err.println("Error: Cannot open input file: " + e.getMessage());
             return;
         }
 

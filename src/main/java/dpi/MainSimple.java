@@ -17,8 +17,13 @@ public class MainSimple {
         }
 
         PcapReader reader = new PcapReader();
-        if (!reader.open(args[0]))
+        try {
+            if (!reader.open(args[0]))
+                return;
+        } catch (java.io.IOException e) {
+            System.err.println("Cannot open input file: " + e.getMessage());
             return;
+        }
 
         int count = 0;
         int tlsCount = 0;

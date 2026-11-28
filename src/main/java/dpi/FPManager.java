@@ -15,7 +15,6 @@ public class FPManager {
         for (int i = 0; i < numFps; i++) {
             fps.add(new FastPathProcessor(i, ruleManager, outputCallback));
         }
-        System.out.println("[FPManager] Created " + numFps + " fast path processors");
     }
 
     public void startAll() {

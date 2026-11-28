@@ -4,21 +4,15 @@ import java.util.*;
 
 /**
  * LB Manager — creates and manages multiple Load Balancer threads.
- * 
- * Port of LBManager from load_balancer.h/.cpp
+ *
+ * Phase 0 fix: Use Math.floorMod and a re-mixed hash for the second level
+ * so that all FPs receive traffic regardless of hash parity.
  */
 public class LBManager {
 
     private final List<LoadBalancerProcessor> lbs = new ArrayList<>();
     private final int fpsPerLb;
 
-    /**
-     * Create LBs, each handling a subset of FPs.
-     * 
-     * @param numLbs   Number of load balancer threads
-     * @param fpsPerLb Number of FP threads per LB
-     * @param fpQueues All FP input queues
-     */
     public LBManager(int numLbs, int fpsPerLb, List<ThreadSafeQueue<PacketJob>> fpQueues) {
         this.fpsPerLb = fpsPerLb;
 
@@ -30,34 +24,31 @@ public class LBManager {
             }
             lbs.add(new LoadBalancerProcessor(lbId, lbFpQueues, fpStart));
         }
-
-        System.out.println("[LBManager] Created " + numLbs + " load balancers, " + fpsPerLb + " FPs each");
     }
 
     public void startAll() {
-        for (LoadBalancerProcessor lb : lbs)
-            lb.start();
+        for (LoadBalancerProcessor lb : lbs) lb.start();
     }
 
     public void stopAll() {
-        for (LoadBalancerProcessor lb : lbs)
-            lb.stop();
+        for (LoadBalancerProcessor lb : lbs) lb.stop();
     }
 
-    /** Get the LB responsible for a given packet based on hash. */
+    /**
+     * Phase 0 fix: use Math.floorMod so Integer.MIN_VALUE is handled correctly,
+     * and remix the hash with a secondary multiplier before the LB selection so
+     * the LB index and FP index are derived from independent bit-patterns.
+     */
     public LoadBalancerProcessor getLBForPacket(FiveTuple tuple) {
-        int hash = Math.abs(tuple.hashCode());
-        int lbIndex = hash % lbs.size();
+        int h = tuple.hashCode();
+        // secondary remix for LB level — multiply by a different prime
+        int lbIndex = Math.floorMod(h * 0x9e3779b1, lbs.size());
         return lbs.get(lbIndex);
     }
 
-    public LoadBalancerProcessor getLB(int id) {
-        return lbs.get(id);
-    }
+    public LoadBalancerProcessor getLB(int id) { return lbs.get(id); }
 
-    public int getNumLBs() {
-        return lbs.size();
-    }
+    public int getNumLBs() { return lbs.size(); }
 
     // --- Aggregated stats ---
 
@@ -70,7 +61,7 @@ public class LBManager {
         AggregatedStats stats = new AggregatedStats();
         for (LoadBalancerProcessor lb : lbs) {
             LoadBalancerProcessor.LBStats lbStats = lb.getStats();
-            stats.totalReceived += lbStats.packetsReceived;
+            stats.totalReceived  += lbStats.packetsReceived;
             stats.totalDispatched += lbStats.packetsDispatched;
         }
         return stats;

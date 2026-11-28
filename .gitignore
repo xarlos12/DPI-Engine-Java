@@ -1,20 +1,30 @@
-# Build output
-out/
+# Build artifacts
 target/
+out/
 *.class
 
-# IDE files
+# IDE
 .idea/
 *.iml
 .vscode/
-.settings/
-.project
 .classpath
+.project
+.settings/
 
-# OS files
+# Output PCAPs (do not commit captures)
+output.pcap
+*.out.pcap
+
+# Frontend build
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS
 .DS_Store
 Thumbs.db
 
-# Output PCAPs
-*.pcap
-!test/test_dpi.pcap
+.env
+.env.*
+!.env.example
+node_modules/

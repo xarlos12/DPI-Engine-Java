@@ -11,7 +11,7 @@ class ThreadSafeQueueTest {
     @Test
     void testPushAndPop() {
         ThreadSafeQueue<String> q = new ThreadSafeQueue<>(10);
-        assertTrue(q.push("hello"));
+        assertTrue(q.tryPush("hello"));
         Optional<String> item = q.popWithTimeout(100);
         assertTrue(item.isPresent());
         assertEquals("hello", item.get());
@@ -27,9 +27,9 @@ class ThreadSafeQueueTest {
     @Test
     void testCapacityLimit() {
         ThreadSafeQueue<Integer> q = new ThreadSafeQueue<>(3);
-        assertTrue(q.push(1));
-        assertTrue(q.push(2));
-        assertTrue(q.push(3));
+        assertTrue(q.tryPush(1));
+        assertTrue(q.tryPush(2));
+        assertTrue(q.tryPush(3));
         // Queue is full — push should fail or block
         // Implementation may vary; test that items are retrievable
         assertEquals(3, q.size());
