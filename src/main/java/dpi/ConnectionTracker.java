@@ -103,7 +103,7 @@ public class ConnectionTracker {
         while (it.hasNext()) {
             Map.Entry<FiveTuple, Connection> entry = it.next();
             Connection conn = entry.getValue();
-            if (now - conn.lastSeenMs > timeoutMs || conn.state == Connection.State.CLOSED) {
+            if (now - conn.lastSeenMs >= timeoutMs || conn.state == Connection.State.CLOSED) {
                 it.remove();
                 removed++;
             }

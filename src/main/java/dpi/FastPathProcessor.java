@@ -54,15 +54,21 @@ public class FastPathProcessor implements Runnable {
         running.set(false);
         inputQueue.shutdown();
         if (thread != null) {
-            try { thread.join(5000); } catch (InterruptedException ignored) {}
+            boolean interrupted = false;
+            while (thread.isAlive()) {
+                try { thread.join(); }
+                catch (InterruptedException e) { interrupted = true; }
+            }
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
     @Override
     public void run() {
-        while (running.get()) {
+        while (running.get() || !inputQueue.isEmpty()) {
             Optional<PacketJob> jobOpt = inputQueue.popWithTimeout(100);
             if (jobOpt.isEmpty()) {
+                if (!running.get()) break;
                 connTracker.cleanupStale(300);
                 continue;
             }

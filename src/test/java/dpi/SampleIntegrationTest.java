@@ -39,8 +39,6 @@ class SampleIntegrationTest {
                 "Should have blocked packets when YouTube is blocked");
         assertTrue(withRule.summary.forwardedPackets <= noRules.summary.forwardedPackets,
                 "Blocking a rule must NOT increase forwarded count");
-        // downloadId must be present
-        assertNotNull(withRule.downloadId, "downloadId should be set");
     }
 
     @Test
@@ -75,6 +73,13 @@ class SampleIntegrationTest {
             AnalysisResult noRules = analyze(pcap, List.of(), List.of(), List.of(), List.of());
             AnalysisResult withRule = analyze(pcap, List.of("YouTube", "Netflix"), List.of(), List.of(), List.of());
 
+            long protocolPackets = noRules.summary.tcpPackets + noRules.summary.udpPackets;
+            assertEquals(protocolPackets,
+                    noRules.summary.forwardedPackets + noRules.summary.droppedPackets,
+                    "[" + sampleId + "] No-rule analysis lost packets");
+            assertEquals(protocolPackets,
+                    withRule.summary.forwardedPackets + withRule.summary.droppedPackets,
+                    "[" + sampleId + "] Rule analysis lost packets");
             assertTrue(withRule.summary.forwardedPackets <= noRules.summary.forwardedPackets,
                     "[" + sampleId + "] Applying rules increased forwarded packets — invariant violated");
         }

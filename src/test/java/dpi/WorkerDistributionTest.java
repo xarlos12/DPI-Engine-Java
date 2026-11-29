@@ -49,8 +49,8 @@ class WorkerDistributionTest {
                     40000 + i, 443, 6);
 
             int hash = t.hashCode();
-            int lbIndex = Math.floorMod(hash * 0x9e3779b1, numLbs);
-            int fpOffset = Math.floorMod(hash * 0x6b43a9b5, fpsPerLb);
+            int lbIndex = Math.floorMod(FiveTuple.mixHash(hash, 0x9e3779b9), numLbs);
+            int fpOffset = Math.floorMod(FiveTuple.mixHash(hash, 0x6b43a9b5), fpsPerLb);
             int globalFp = lbIndex * fpsPerLb + fpOffset;
             counts[globalFp]++;
         }
@@ -81,8 +81,8 @@ class WorkerDistributionTest {
                     30000 + i, 443, 6);
 
             int hash = t.hashCode();
-            int lbIndex = Math.floorMod(hash * 0x9e3779b1, numLbs);
-            int fpOffset = Math.floorMod(hash * 0x6b43a9b5, fpsPerLb);
+            int lbIndex = Math.floorMod(FiveTuple.mixHash(hash, 0x9e3779b9), numLbs);
+            int fpOffset = Math.floorMod(FiveTuple.mixHash(hash, 0x6b43a9b5), fpsPerLb);
             counts[lbIndex * fpsPerLb + fpOffset]++;
         }
 

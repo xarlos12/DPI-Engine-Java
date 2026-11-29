@@ -40,9 +40,7 @@ public class LBManager {
      * the LB index and FP index are derived from independent bit-patterns.
      */
     public LoadBalancerProcessor getLBForPacket(FiveTuple tuple) {
-        int h = tuple.hashCode();
-        // secondary remix for LB level — multiply by a different prime
-        int lbIndex = Math.floorMod(h * 0x9e3779b1, lbs.size());
+        int lbIndex = Math.floorMod(FiveTuple.mixHash(tuple.hashCode(), 0x9e3779b9), lbs.size());
         return lbs.get(lbIndex);
     }
 
