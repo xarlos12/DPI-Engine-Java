@@ -141,6 +141,15 @@ public class FiveTuple {
         return h;
     }
 
+    static int mixHash(int hash, int seed) {
+        int mixed = hash ^ seed;
+        mixed ^= mixed >>> 16;
+        mixed *= 0x7feb352d;
+        mixed ^= mixed >>> 15;
+        mixed *= 0x846ca68b;
+        return mixed ^ (mixed >>> 16);
+    }
+
     /**
      * Convert a 32-bit IP (stored little-endian per original code) to dotted string.
      */

@@ -47,15 +47,23 @@ public class LoadBalancerProcessor implements Runnable {
         running.set(false);
         inputQueue.shutdown();
         if (thread != null) {
-            try { thread.join(5000); } catch (InterruptedException ignored) {}
+            boolean interrupted = false;
+            while (thread.isAlive()) {
+                try { thread.join(); }
+                catch (InterruptedException e) { interrupted = true; }
+            }
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 
     @Override
     public void run() {
-        while (running.get()) {
+        while (running.get() || !inputQueue.isEmpty()) {
             Optional<PacketJob> jobOpt = inputQueue.popWithTimeout(100);
-            if (jobOpt.isEmpty()) continue;
+            if (jobOpt.isEmpty()) {
+                if (!running.get()) break;
+                continue;
+            }
 
             packetsReceived.incrementAndGet();
 
@@ -72,9 +80,7 @@ public class LoadBalancerProcessor implements Runnable {
      * from the LB-level remix in LBManager.
      */
     private int selectFP(FiveTuple tuple) {
-        int h = tuple.hashCode();
-        // Different multiplier than LBManager's remix → independent bit pattern
-        return Math.floorMod(h * 0x6b43a9b5, numFps);
+        return Math.floorMod(FiveTuple.mixHash(tuple.hashCode(), 0x6b43a9b5), numFps);
     }
 
     public ThreadSafeQueue<PacketJob> getInputQueue() { return inputQueue; }
